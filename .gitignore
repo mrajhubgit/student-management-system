@@ -1,0 +1,28 @@
+# Maven build output
+target/
+
+# Generated dependency classpath
+classpath.txt
+
+# Java compiled files
+*.class
+
+# IDE files
+.idea/
+*.iml
+.project
+.classpath
+.settings/
+.vscode/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+secrets/
+credentials/
