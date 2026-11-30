@@ -1,0 +1,30 @@
+package com.anuj.studentmanagement;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+
+public class DBConnection {
+
+    private static final String URL =
+            "jdbc:mysql://localhost:3306/student_management";
+
+    private static final String USER = "root";
+
+   // Read the database password from an environment variable
+private static final String PASSWORD = System.getenv("DB_PASSWORD");
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(URL, USER, PASSWORD);
+    }
+
+    public static void main(String[] args) {
+        try (Connection connection = getConnection()) {
+            System.out.println("MySQL Database Connected Successfully!");
+        } catch (SQLException e) {
+            System.out.println("Database Connection Failed!");
+            e.printStackTrace();
+        }
+    }
+}
+
