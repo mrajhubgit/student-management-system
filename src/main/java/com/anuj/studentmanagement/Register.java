@@ -2,7 +2,6 @@ package com.anuj.studentmanagement;
 
 import javax.swing.*;
 
-import com.anuj.studentmanagement.UserDAO;
 
 import java.awt.*;
 
@@ -68,9 +67,12 @@ panel.add(new JLabel("Password:"));
             String password = new String(passwordChars);
             String confirmPassword = new String(confirmChars);
 
-            if (username.isEmpty() || password.isEmpty()) {
-                JOptionPane.showMessageDialog(this,
-                        "Please fill in all fields.");
+            try {
+                username = Validation.normalizeUsername(username);
+                email = Validation.normalizeEmail(email);
+                Validation.validatePassword(password);
+            } catch (IllegalArgumentException e) {
+                JOptionPane.showMessageDialog(this, e.getMessage());
                 return;
             }
 

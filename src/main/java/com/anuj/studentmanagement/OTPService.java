@@ -1,93 +1,121 @@
 package com.anuj.studentmanagement;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * In-memory one-time passwords for the demo password-recovery flow.
+ * Each OTP is six digits, expires after five minutes, can be used
+ * once, and is discarded after five failed attempts.
+ */
 public class OTPService {
 
     private static final SecureRandom random = new SecureRandom();
 
-    private static final int MAX_ATTEMPTS = 5;
-    private static final long OTP_VALIDITY_SECONDS = 300;
+    static final int MAX_ATTEMPTS = 5;
+    static final long OTP_VALIDITY_SECONDS = 300;
 
     private static class OTPData {
-        String otp;
-        Instant expiry;
+        final String otp;
+        final Instant expiry;
         int attempts;
 
-        OTPData(String otp) {
+        OTPData(String otp, Instant expiry) {
             this.otp = otp;
-            this.expiry = Instant.now().plusSeconds(
-                    OTP_VALIDITY_SECONDS);
+            this.expiry = expiry;
             this.attempts = 0;
         }
     }
 
-    private static final Map<String, OTPData> otpStorage =
-            new HashMap<>();
+    private static final Map<String, OTPData> otpStorage = new HashMap<>();
 
     public static synchronized String generateOTP(String email) {
+        return generateOTP(email, Instant.now(), OTP_VALIDITY_SECONDS);
+    }
 
-        String otp = String.format("%06d",
-                random.nextInt(1000000));
+    /** Package-private so tests can control the clock. */
+    static synchronized String generateOTP(
+            String email, Instant now, long validitySeconds) {
 
-        otpStorage.put(email, new OTPData(otp));
+        String otp = String.format("%06d", random.nextInt(1_000_000));
+
+        otpStorage.put(Validation.normalizeEmail(email),
+                new OTPData(otp, now.plusSeconds(validitySeconds)));
 
         return otp;
     }
 
     public static synchronized boolean verifyOTP(
             String email, String enteredOTP) {
+        return verifyOTP(email, enteredOTP, Instant.now());
+    }
 
-        OTPData data = otpStorage.get(email);
+    /** Package-private so tests can control the clock. */
+    static synchronized boolean verifyOTP(
+            String email, String enteredOTP, Instant now) {
 
+        String key = keyOrNull(email);
+        if (key == null || enteredOTP == null) {
+            return false;
+        }
+
+        OTPData data = otpStorage.get(key);
         if (data == null) {
             return false;
         }
 
-        // Check expiry
-        if (Instant.now().isAfter(data.expiry)) {
-            otpStorage.remove(email);
+        if (now.isAfter(data.expiry) || data.attempts >= MAX_ATTEMPTS) {
+            otpStorage.remove(key);
             return false;
         }
 
-        // Check maximum attempts
-        if (data.attempts >= MAX_ATTEMPTS) {
-            otpStorage.remove(email);
-            return false;
-        }
-
-        // Verify OTP
-        if (data.otp.equals(enteredOTP)) {
-            otpStorage.remove(email);
+        if (MessageDigest.isEqual(
+                data.otp.getBytes(StandardCharsets.UTF_8),
+                enteredOTP.trim().getBytes(StandardCharsets.UTF_8))) {
+            otpStorage.remove(key);
             return true;
         }
 
-        // Increase failed attempts
         data.attempts++;
-
         if (data.attempts >= MAX_ATTEMPTS) {
-            otpStorage.remove(email);
+            otpStorage.remove(key);
         }
-
         return false;
     }
 
     public static synchronized boolean isOTPActive(String email) {
+        return isOTPActive(email, Instant.now());
+    }
 
-        OTPData data = otpStorage.get(email);
+    /** Package-private so tests can control the clock. */
+    static synchronized boolean isOTPActive(String email, Instant now) {
+        String key = keyOrNull(email);
+        if (key == null) {
+            return false;
+        }
 
+        OTPData data = otpStorage.get(key);
         if (data == null) {
             return false;
         }
 
-        if (Instant.now().isAfter(data.expiry)) {
-            otpStorage.remove(email);
+        if (now.isAfter(data.expiry)) {
+            otpStorage.remove(key);
             return false;
         }
-
         return true;
+    }
+
+    /** Emails are stored normalised so case and spacing do not matter. */
+    private static String keyOrNull(String email) {
+        try {
+            return Validation.normalizeEmail(email);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 }

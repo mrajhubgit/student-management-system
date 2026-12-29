@@ -2,7 +2,6 @@ package com.anuj.studentmanagement;
 
 import javax.swing.*;
 
-import com.anuj.studentmanagement.StudentManagementGUI;
 
 import java.awt.*;
 

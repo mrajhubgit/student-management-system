@@ -1,14 +1,18 @@
 package com.anuj.studentmanagement;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Scanner;
 
+/**
+ * Console version of the student management system. All database
+ * work is delegated to {@link StudentDAO}, which it shares with the
+ * Swing GUI.
+ */
 public class App {
 
-    static Scanner sc = new Scanner(System.in);
+    private static final StudentDAO studentDAO = new StudentDAO();
+    private static final Scanner sc = new Scanner(System.in);
 
     public static void main(String[] args) {
 
@@ -26,31 +30,17 @@ public class App {
             System.out.print("Enter your choice: ");
 
             try {
-                choice = Integer.parseInt(sc.nextLine());
+                choice = Integer.parseInt(sc.nextLine().trim());
 
                 switch (choice) {
-                    case 1:
-                        addStudent();
-                        break;
-
-                    case 2:
-                        viewStudents();
-                        break;
-
-                    case 3:
-                        updateStudent();
-                        break;
-
-                    case 4:
-                        deleteStudent();
-                        break;
-
-                    case 5:
-                        System.out.println("Thank you for using the system!");
-                        break;
-
-                    default:
-                        System.out.println("Invalid choice! Try again.");
+                    case 1 -> addStudent();
+                    case 2 -> viewStudents();
+                    case 3 -> updateStudent();
+                    case 4 -> deleteStudent();
+                    case 5 -> System.out.println(
+                            "Thank you for using the system!");
+                    default -> System.out.println(
+                            "Invalid choice! Try again.");
                 }
 
             } catch (NumberFormatException e) {
@@ -64,10 +54,9 @@ public class App {
 
     // ADD STUDENT
     static void addStudent() {
-
         try {
             System.out.print("Enter student ID: ");
-            int id = Integer.parseInt(sc.nextLine());
+            int id = Validation.parseStudentId(sc.nextLine());
 
             System.out.print("Enter student name: ");
             String name = sc.nextLine();
@@ -75,22 +64,11 @@ public class App {
             System.out.print("Enter course: ");
             String course = sc.nextLine();
 
-            String sql = "INSERT INTO students (id, name, course) VALUES (?, ?, ?)";
+            studentDAO.addStudent(new Student(id, name, course));
+            System.out.println("Student added successfully!");
 
-            try (Connection con = DBConnection.getConnection();
-                 PreparedStatement ps = con.prepareStatement(sql)) {
-
-                ps.setInt(1, id);
-                ps.setString(2, name);
-                ps.setString(3, course);
-
-                ps.executeUpdate();
-
-                System.out.println("Student added successfully!");
-            }
-
-        } catch (NumberFormatException e) {
-            System.out.println("Invalid student ID.");
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
         } catch (SQLException e) {
             System.out.println("Error adding student: " + e.getMessage());
         }
@@ -98,28 +76,18 @@ public class App {
 
     // VIEW STUDENTS
     static void viewStudents() {
-
-        String sql = "SELECT * FROM students";
-
-        try (Connection con = DBConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
+        try {
+            List<Student> students = studentDAO.getAllStudents();
 
             System.out.println("\n========== STUDENT RECORDS ==========");
 
-            boolean found = false;
-
-            while (rs.next()) {
-                found = true;
-
-                System.out.println("Student ID: " + rs.getInt("id"));
-                System.out.println("Name: " + rs.getString("name"));
-                System.out.println("Course: " + rs.getString("course"));
-                System.out.println("-------------------------------------");
+            if (students.isEmpty()) {
+                System.out.println("No students found.");
+                return;
             }
 
-            if (!found) {
-                System.out.println("No students found.");
+            for (Student student : students) {
+                student.display();
             }
 
         } catch (SQLException e) {
@@ -129,10 +97,9 @@ public class App {
 
     // UPDATE STUDENT
     static void updateStudent() {
-
         try {
             System.out.print("Enter student ID to update: ");
-            int id = Integer.parseInt(sc.nextLine());
+            int id = Validation.parseStudentId(sc.nextLine());
 
             System.out.print("Enter new name: ");
             String name = sc.nextLine();
@@ -140,26 +107,15 @@ public class App {
             System.out.print("Enter new course: ");
             String course = sc.nextLine();
 
-            String sql = "UPDATE students SET name = ?, course = ? WHERE id = ?";
+            boolean updated = studentDAO.updateStudent(
+                    new Student(id, name, course));
 
-            try (Connection con = DBConnection.getConnection();
-                 PreparedStatement ps = con.prepareStatement(sql)) {
+            System.out.println(updated
+                    ? "Student updated successfully!"
+                    : "Student not found.");
 
-                ps.setString(1, name);
-                ps.setString(2, course);
-                ps.setInt(3, id);
-
-                int rows = ps.executeUpdate();
-
-                if (rows > 0) {
-                    System.out.println("Student updated successfully!");
-                } else {
-                    System.out.println("Student not found.");
-                }
-            }
-
-        } catch (NumberFormatException e) {
-            System.out.println("Invalid student ID.");
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
         } catch (SQLException e) {
             System.out.println("Error updating student: " + e.getMessage());
         }
@@ -167,32 +123,20 @@ public class App {
 
     // DELETE STUDENT
     static void deleteStudent() {
-
         try {
             System.out.print("Enter student ID to delete: ");
-            int id = Integer.parseInt(sc.nextLine());
+            int id = Validation.parseStudentId(sc.nextLine());
 
-            String sql = "DELETE FROM students WHERE id = ?";
+            boolean deleted = studentDAO.deleteStudent(id);
 
-            try (Connection con = DBConnection.getConnection();
-                 PreparedStatement ps = con.prepareStatement(sql)) {
+            System.out.println(deleted
+                    ? "Student deleted successfully!"
+                    : "Student not found.");
 
-                ps.setInt(1, id);
-
-                int rows = ps.executeUpdate();
-
-                if (rows > 0) {
-                    System.out.println("Student deleted successfully!");
-                } else {
-                    System.out.println("Student not found.");
-                }
-            }
-
-        } catch (NumberFormatException e) {
-            System.out.println("Invalid student ID.");
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
         } catch (SQLException e) {
             System.out.println("Error deleting student: " + e.getMessage());
         }
     }
 }
-

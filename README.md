@@ -18,7 +18,8 @@ The application includes user registration, login, a demo password-recovery flow
 - View all students.
 - Update student details.
 - Delete student records.
-- Search students by ID or name.
+- Search students by ID or name (case-insensitive).
+- Input validation for student ID, name, course, username, email, and password.
 
 ### Dashboard
 - Total students count.
@@ -30,15 +31,14 @@ The application includes user registration, login, a demo password-recovery flow
 
 | Technology | Purpose |
 |---|---|
-| Java 21 | Application development |
+| Java 17+ | Application development |
 | Java Swing | Desktop user interface |
 | JDBC | Database connectivity |
 | MySQL 8 | Data storage |
 | Maven | Build and dependency management |
 | BCrypt | Password hashing |
 | Jakarta Mail / Angus Mail | Email integration dependency for future use |
-
-The Maven compiler is configured for Java 17 or later.
+| JUnit 5 + H2 | Automated tests (H2 is test-only) |
 
 ## Prerequisites
 
@@ -57,49 +57,57 @@ Install the following before running the project:
 
 ### Database Configuration
 
-Open:
+The application reads its database settings from environment variables, so no credentials live in the source code:
 
-`src/main/java/com/anuj/studentmanagement/DBConnection.java`
+| Variable | Required | Default |
+|---|---|---|
+| `DB_PASSWORD` | Yes | — |
+| `DB_URL` | No | `jdbc:mysql://localhost:3306/student_management` |
+| `DB_USER` | No | `root` |
 
-Check the database URL and username.
-
-The database password is read from the `DB_PASSWORD` environment variable.
-
-For PowerShell, set it in your current terminal session:
+For PowerShell, set them in your current terminal session:
 
 ```powershell
 $env:DB_PASSWORD = "your_mysql_password"
+# Only needed if your setup differs from the defaults:
+$env:DB_URL = "jdbc:mysql://localhost:3306/student_management"
+$env:DB_USER = "root"
 ```
 
-Replace the example value with your own local MySQL password. Never commit your password to GitHub.
+For bash/zsh:
 
-## Build and Run
+```bash
+export DB_PASSWORD="your_mysql_password"
+```
 
-Open PowerShell in the project folder (the folder containing `pom.xml`).
+See `.env.example` for the full list. Note that the app reads real environment variables; it does not load a `.env` file by itself. Never commit your password to GitHub.
 
-### 1. Compile the project
+## Build, Test and Run
+
+Open a terminal in the project folder (the folder containing `pom.xml`).
+
+### Run the tests
 
 ```powershell
-mvn clean compile
+mvn test
 ```
 
-### 2. Generate the dependency classpath
+The tests cover input validation, the OTP rules, and the student DAO against an in-memory database, so they do not need MySQL running.
+
+### Run the application
 
 ```powershell
-mvn dependency:build-classpath "-Dmdep.outputFile=classpath.txt"
+mvn exec:java
 ```
 
-### 3. Run the application
-
-Run these as two separate PowerShell commands:
+### Build a runnable jar
 
 ```powershell
-$cp = (Get-Content .\classpath.txt -Raw).Trim()
+mvn package
+java -jar target/student-management-system-1.1.0-SNAPSHOT.jar
 ```
 
-```powershell
-java -cp "target\classes;$cp" com.anuj.studentmanagement.Login
-```
+The packaged jar includes its dependencies, so it can be copied to another machine that has Java 17+ and access to the MySQL database.
 
 ## Project Structure
 
@@ -110,24 +118,35 @@ student-management-system/
 │   └── schema.sql
 │
 ├── src/
-│   └── main/
+│   ├── main/
+│   │   └── java/
+│   │       └── com/
+│   │           └── anuj/
+│   │               └── studentmanagement/
+│   │                   ├── App.java                  (console version)
+│   │                   ├── Student.java
+│   │                   ├── StudentDAO.java           (student SQL)
+│   │                   ├── UserDAO.java              (account SQL)
+│   │                   ├── Validation.java           (shared input checks)
+│   │                   ├── DBConnection.java
+│   │                   ├── StudentManagementGUI.java
+│   │                   ├── Login.java
+│   │                   ├── Register.java
+│   │                   ├── EmailService.java
+│   │                   ├── OTPService.java
+│   │                   ├── ForgotPassword.java
+│   │                   └── GmailTest.java
+│   └── test/
 │       └── java/
 │           └── com/
 │               └── anuj/
 │                   └── studentmanagement/
-│                       ├── App.java
-│                       ├── Student.java
-│                       ├── DBConnection.java
-│                       ├── StudentManagementGUI.java
-│                       ├── Login.java
-│                       ├── UserDAO.java
-│                       ├── Register.java
-│                       ├── EmailService.java
-│                       ├── OTPService.java
-│                       ├── ForgotPassword.java
-│                       └── GmailTest.java
+│                       ├── ValidationTest.java
+│                       ├── OTPServiceTest.java
+│                       ├── StudentDAOTest.java
+│                       └── DBConnectionTest.java
 │
-├── classpath.txt
+├── .env.example
 ├── pom.xml
 └── README.md
 ```
@@ -148,7 +167,7 @@ This implementation is intended for demonstration and learning, not production a
 ## Security Notes
 
 - Passwords are stored as BCrypt hashes.
-- Database passwords should be kept in environment variables.
+- Database settings and passwords are read from environment variables.
 - Never upload passwords, API keys, or other credentials to GitHub.
 - A production version should use a properly secured email-based OTP system, request rate limits, and additional account-recovery protections.
 
@@ -158,7 +177,6 @@ This implementation is intended for demonstration and learning, not production a
 - Add role-based access for administrators.
 - Add student profile photos.
 - Export student records to PDF or Excel.
-- Improve input validation and automated testing.
 
 ## Author
 
