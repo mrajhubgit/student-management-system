@@ -73,11 +73,12 @@ public class ForgotPassword extends JFrame {
     
 private void sendOTP() {
 
-    String email = emailField.getText().trim();
+    String email;
 
-    if (email.isEmpty()) {
-        JOptionPane.showMessageDialog(this,
-                "Please enter your registered email.");
+    try {
+        email = Validation.normalizeEmail(emailField.getText());
+    } catch (IllegalArgumentException e) {
+        JOptionPane.showMessageDialog(this, e.getMessage());
         return;
     }
 
@@ -158,9 +159,10 @@ private void sendOTP() {
             String password = new String(passwordChars);
             String confirmPassword = new String(confirmChars);
 
-            if (password.length() < 8) {
-                JOptionPane.showMessageDialog(this,
-                        "Password must contain at least 8 characters.");
+            try {
+                Validation.validatePassword(password);
+            } catch (IllegalArgumentException e) {
+                JOptionPane.showMessageDialog(this, e.getMessage());
                 return;
             }
 

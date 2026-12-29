@@ -4,13 +4,17 @@ import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
 import java.awt.*;
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
 
 public class StudentManagementGUI extends JFrame {
 
     private JTable table;
     private DefaultTableModel model;
     private JLabel totalStudents;
+    private JLabel totalCourses;
+    private final StudentDAO studentDAO = new StudentDAO();
     private JTextField searchField;
     private javax.swing.Timer databaseStatusTimer;
 
@@ -136,8 +140,11 @@ logoutButton.addActionListener(e -> {
 
         stats.add(createCard("TOTAL STUDENTS", totalStudents));
 
-stats.add(createCard("TOTAL COURSES",
-        new JLabel(String.valueOf(getTotalCourses()))));
+totalCourses = new JLabel("0");
+        totalCourses.setFont(new Font("Arial", Font.BOLD, 32));
+        totalCourses.setForeground(BLUE);
+
+        stats.add(createCard("TOTAL COURSES", totalCourses));
 
 JLabel databaseStatus = new JLabel("Checking...");
 
@@ -330,26 +337,31 @@ studentsButton.addActionListener(e -> {
     private void loadStudents() {
         model.setRowCount(0);
 
-        try (Connection con = DBConnection.getConnection();
-             Statement stmt = con.createStatement();
-             ResultSet rs = stmt.executeQuery(
-                     "SELECT * FROM students")) {
+        try {
+            List<Student> students = studentDAO.getAllStudents();
 
-            while (rs.next()) {
-                model.addRow(new Object[]{
-                        rs.getInt("id"),
-                        rs.getString("name"),
-                        rs.getString("course")
-                });
+            for (Student student : students) {
+                addStudentRow(student);
             }
 
-            totalStudents.setText(
-                    String.valueOf(model.getRowCount()));
+            totalStudents.setText(String.valueOf(students.size()));
+            totalCourses.setText(String.valueOf(students.stream()
+                    .map(Student::getCourse)
+                    .distinct()
+                    .count()));
 
         } catch (SQLException e) {
             JOptionPane.showMessageDialog(this,
                     "Unable to load students: " + e.getMessage());
         }
+    }
+
+    private void addStudentRow(Student student) {
+        model.addRow(new Object[]{
+                student.getId(),
+                student.getName(),
+                student.getCourse()
+        });
     }
 
     private void addStudent() {
@@ -375,35 +387,20 @@ studentsButton.addActionListener(e -> {
         }
 
         try {
-            int id = Integer.parseInt(idField.getText().trim());
-            String name = nameField.getText().trim();
-            String course = courseField.getText().trim();
+            Student student = new Student(
+                    Validation.parseStudentId(idField.getText()),
+                    nameField.getText(),
+                    courseField.getText());
 
-            if (name.isEmpty() || course.isEmpty()) {
-                JOptionPane.showMessageDialog(this,
-                        "Please fill in all fields.");
-                return;
-            }
+            studentDAO.addStudent(student);
 
-            try (Connection con = DBConnection.getConnection();
-                 PreparedStatement ps = con.prepareStatement(
-                         "INSERT INTO students (id, name, course) VALUES (?, ?, ?)")) {
-
-                ps.setInt(1, id);
-                ps.setString(2, name);
-                ps.setString(3, course);
-
-                ps.executeUpdate();
-
-                JOptionPane.showMessageDialog(this,
-                        "Student added successfully!");
-
-                loadStudents();
-            }
-
-        } catch (NumberFormatException e) {
             JOptionPane.showMessageDialog(this,
-                    "Student ID must be a number.");
+                    "Student added successfully!");
+
+            loadStudents();
+
+        } catch (IllegalArgumentException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
         } catch (SQLException e) {
             JOptionPane.showMessageDialog(this,
                     "Unable to add student: " + e.getMessage());
@@ -418,25 +415,16 @@ private void searchStudents() {
 
     String keyword = searchField.getText().trim();
 
+    if (keyword.isEmpty()) {
+        loadStudents();
+        return;
+    }
+
     model.setRowCount(0);
 
-    String sql = "SELECT * FROM students WHERE " +
-                 "CAST(id AS CHAR) LIKE ? OR name LIKE ?";
-
-    try (Connection con = DBConnection.getConnection();
-         PreparedStatement ps = con.prepareStatement(sql)) {
-
-        ps.setString(1, "%" + keyword + "%");
-        ps.setString(2, "%" + keyword + "%");
-
-        ResultSet rs = ps.executeQuery();
-
-        while (rs.next()) {
-            model.addRow(new Object[]{
-                rs.getInt("id"),
-                rs.getString("name"),
-                rs.getString("course")
-            });
+    try {
+        for (Student student : studentDAO.searchStudents(keyword)) {
+            addStudentRow(student);
         }
 
     } catch (SQLException e) {
@@ -474,33 +462,21 @@ private void updateStudent() {
 
     if (result != JOptionPane.OK_OPTION) return;
 
-    String name = nameField.getText().trim();
-    String course = courseField.getText().trim();
+    try {
+        boolean updated = studentDAO.updateStudent(new Student(
+                id, nameField.getText(), courseField.getText()));
 
-    if (name.isEmpty() || course.isEmpty()) {
-        JOptionPane.showMessageDialog(this,
-                "Please fill all fields.");
-        return;
-    }
-
-    String sql = "UPDATE students SET name=?, course=? WHERE id=?";
-
-    try (Connection con = DBConnection.getConnection();
-         PreparedStatement ps = con.prepareStatement(sql)) {
-
-        ps.setString(1, name);
-        ps.setString(2, course);
-        ps.setInt(3, id);
-
-        ps.executeUpdate();
-
-        JOptionPane.showMessageDialog(this,
-                "Student updated successfully!");
+        JOptionPane.showMessageDialog(this, updated
+                ? "Student updated successfully!"
+                : "Student not found.");
 
         loadStudents();
 
-    } catch (SQLException e) {
+    } catch (IllegalArgumentException e) {
         JOptionPane.showMessageDialog(this, e.getMessage());
+    } catch (SQLException e) {
+        JOptionPane.showMessageDialog(this,
+                "Unable to update student: " + e.getMessage());
     }
 }
 private void deleteStudent() {
@@ -523,41 +499,19 @@ private void deleteStudent() {
 
     if (confirm != JOptionPane.YES_OPTION) return;
 
-    String sql = "DELETE FROM students WHERE id=?";
+    try {
+        boolean deleted = studentDAO.deleteStudent(id);
 
-    try (Connection con = DBConnection.getConnection();
-         PreparedStatement ps = con.prepareStatement(sql)) {
-
-        ps.setInt(1, id);
-        ps.executeUpdate();
-
-        JOptionPane.showMessageDialog(this,
-                "Student deleted successfully!");
+        JOptionPane.showMessageDialog(this, deleted
+                ? "Student deleted successfully!"
+                : "Student not found.");
 
         loadStudents();
 
     } catch (SQLException e) {
-        JOptionPane.showMessageDialog(this, e.getMessage());
+        JOptionPane.showMessageDialog(this,
+                "Unable to delete student: " + e.getMessage());
     }
-}
-private int getTotalCourses() {
-    int count = 0;
-
-    String sql = "SELECT COUNT(DISTINCT course) FROM students";
-
-    try (Connection con = DBConnection.getConnection();
-         PreparedStatement ps = con.prepareStatement(sql);
-         ResultSet rs = ps.executeQuery()) {
-
-        if (rs.next()) {
-            count = rs.getInt(1);
-        }
-
-    } catch (Exception e) {
-        e.printStackTrace();
-    }
-
-    return count;
 }
 private void updateDatabaseStatus(JLabel statusLabel) {
 
